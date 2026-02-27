@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@media print {
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    background-color: white;
+  }
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+}
+
+/* Force remove borders and fixed widths from AI-generated containers */
+.generated-content > div {
+  border: none !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.generated-content * {
+  border-color: transparent !important;
+  border-width: 0 !important;
+  border-style: none !important;
+}

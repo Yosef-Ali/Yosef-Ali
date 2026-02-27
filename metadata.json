@@ -1,0 +1,5 @@
+{
+  "name": "Amharic PDF OCR",
+  "description": "Convert Amharic image PDFs to clean text PDFs with the same layout using Gemini Nano Banana.",
+  "requestFramePermissions": []
+}
