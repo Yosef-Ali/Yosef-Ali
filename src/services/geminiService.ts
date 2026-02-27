@@ -81,7 +81,7 @@ export async function generateImageForPlaceholder(description: string): Promise<
       model: 'gemini-2.5-flash-image',
       contents: {
         parts: [
-          { text: `Generate a clean, professional image based on this description from a document: ${description}` },
+          { text: `Generate a high-quality, clean cartoon drawing or line art illustration based on this description: ${description}. The style should be a professional cartoon drawing, suitable for an educational or story book.` },
         ],
       },
       config: {

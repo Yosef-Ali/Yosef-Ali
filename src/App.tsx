@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, FileText, Download, Loader2, Image as ImageIcon, StopCircle, Key, Printer, Wand2 } from 'lucide-react';
+import { Upload, FileText, Download, Loader2, Image as ImageIcon, StopCircle, Key, Printer, Wand2, Library, Save, Trash2, X, FolderOpen } from 'lucide-react';
 import { convertPdfToImages } from './utils/pdf';
 import { extractTextFromImage, generateImageForPlaceholder } from './services/geminiService';
-import html2pdf from 'html2pdf.js';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
+import { saveDocument, getDocumentSummaries, loadDocument, deleteDocument, DocumentSummary } from './utils/storage';
 
 declare global {
   interface Window {
@@ -23,6 +25,11 @@ export default function App() {
   const [isAiStudioAvailable, setIsAiStudioAvailable] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   
+  // Library State
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [savedDocs, setSavedDocs] = useState<DocumentSummary[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  
   // Page range selection
   const [startPage, setStartPage] = useState<number>(1);
   const [endPage, setEndPage] = useState<number>(1);
@@ -35,7 +42,17 @@ export default function App() {
     if (typeof window !== 'undefined' && window.aistudio) {
       setIsAiStudioAvailable(true);
     }
+    loadLibrary();
   }, []);
+
+  const loadLibrary = async () => {
+    try {
+      const docs = await getDocumentSummaries();
+      setSavedDocs(docs);
+    } catch (err) {
+      console.error("Failed to load library:", err);
+    }
+  };
 
   useEffect(() => {
     // Auto-save (print dialog) when processing finishes and pages exist
@@ -250,38 +267,77 @@ export default function App() {
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const handleDownloadPdf = async () => {
-    if (!printRef.current) return;
-    
-    setIsDownloading(true);
-    
-    // Hide UI elements during PDF generation
-    const elementsToHide = printRef.current.querySelectorAll('.print\\:hidden');
-    elementsToHide.forEach(el => (el as HTMLElement).style.display = 'none');
-    
-    const opt = {
-      margin:       0,
-      filename:     file ? `${file.name.replace(/\.[^/.]+$/, "")}_OCR.pdf` : 'Extracted_Document.pdf',
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true, letterRendering: true },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
-    
+  const handleLibraryDownloadPdf = async (id: string) => {
     try {
-      // html2pdf internally creates a Blob and triggers a standard browser download
-      // which goes directly to the user's default Downloads folder
-      await html2pdf().set(opt).from(printRef.current).save();
+      setIsLibraryOpen(false);
+      setIsDownloading(true);
+      setProgress('Loading document for PDF export...');
+      const doc = await loadDocument(id);
+      if (!doc) throw new Error("Document not found");
+
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      
+      const container = document.createElement('div');
+      container.style.position = 'absolute';
+      container.style.top = '-9999px';
+      container.style.left = '-9999px';
+      container.style.width = '210mm';
+      document.body.appendChild(container);
+
+      const pageKeys = Object.keys(doc.pageResults).sort((a, b) => Number(a) - Number(b));
+      
+      for (let i = 0; i < pageKeys.length; i++) {
+        setProgress(`Generating PDF: Page ${i + 1} of ${pageKeys.length}...`);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        
+        const pageHtml = doc.pageResults[Number(pageKeys[i])];
+        
+        const pageDiv = document.createElement('div');
+        pageDiv.style.width = '210mm';
+        pageDiv.style.minHeight = '297mm';
+        pageDiv.style.backgroundColor = 'white';
+        pageDiv.style.padding = '12mm';
+        pageDiv.innerHTML = pageHtml;
+        container.appendChild(pageDiv);
+        
+        const images = pageDiv.querySelectorAll('img');
+        const imagePromises = Array.from(images).map(img => {
+          if (img.complete) return Promise.resolve();
+          return new Promise(resolve => {
+            img.onload = resolve;
+            img.onerror = resolve;
+          });
+        });
+        await Promise.all(imagePromises);
+
+        const canvas = await html2canvas(pageDiv, { 
+          scale: 1.5,
+          useCORS: true,
+          logging: false
+        });
+        
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        
+        if (i > 0) {
+          pdf.addPage();
+        }
+        pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+        
+        container.removeChild(pageDiv);
+      }
+      
+      setProgress('Saving PDF file...');
+      await new Promise(resolve => setTimeout(resolve, 50));
+      
+      pdf.save(`${doc.name.replace(/\.[^/.]+$/, "")}_OCR.pdf`);
+      document.body.removeChild(container);
+      
     } catch (error) {
       console.error("Error generating PDF:", error);
-      alert("Failed to generate PDF.");
+      alert("Failed to generate PDF. The document might be too large.");
     } finally {
-      // Restore UI elements
-      elementsToHide.forEach(el => (el as HTMLElement).style.display = '');
       setIsDownloading(false);
+      setProgress('');
     }
   };
 
@@ -354,6 +410,50 @@ export default function App() {
     }
   };
 
+  const handleSaveToLibrary = async () => {
+    if (!file && images.length === 0) return;
+    setIsSaving(true);
+    try {
+      const docName = file ? file.name : `Document_${new Date().toLocaleDateString()}`;
+      await saveDocument(docName, images, pageResults);
+      await loadLibrary();
+      alert('Document saved to library successfully!');
+    } catch (error) {
+      console.error('Failed to save document:', error);
+      alert('Failed to save document.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleLoadDocument = async (id: string) => {
+    try {
+      setProgress('Loading document from library...');
+      const doc = await loadDocument(id);
+      if (doc) {
+        // Create a dummy file object for display purposes
+        setFile(new File([], doc.name, { type: 'application/pdf' }));
+        setImages(doc.images);
+        setPageResults(doc.pageResults);
+        setStartPage(1);
+        setEndPage(doc.images.length);
+        setIsLibraryOpen(false);
+      }
+    } catch (error) {
+      console.error('Failed to load document:', error);
+      alert('Failed to load document.');
+    } finally {
+      setProgress('');
+    }
+  };
+
+  const handleDeleteDocument = async (id: string) => {
+    if (window.confirm('Are you sure you want to delete this saved document?')) {
+      await deleteDocument(id);
+      await loadLibrary();
+    }
+  };
+
   const hasResults = Object.keys(pageResults).length > 0;
   
   // Check if current range is fully cached
@@ -380,15 +480,24 @@ export default function App() {
             </div>
             <h1 className="text-xl font-semibold tracking-tight">Amharic PDF OCR</h1>
           </div>
-          {isAiStudioAvailable && (
+          <div className="flex items-center space-x-3">
+            {isAiStudioAvailable && (
+              <button
+                onClick={handleConnectKey}
+                className="flex items-center space-x-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2 rounded-lg transition-colors border border-indigo-200 text-sm font-medium"
+              >
+                <Key className="w-4 h-4" />
+                <span className="hidden sm:inline">Connect Pro Key</span>
+              </button>
+            )}
             <button
-              onClick={handleConnectKey}
-              className="flex items-center space-x-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2 rounded-lg transition-colors border border-indigo-200 text-sm font-medium"
+              onClick={() => setIsLibraryOpen(true)}
+              className="flex items-center space-x-2 bg-stone-100 hover:bg-stone-200 text-stone-700 px-4 py-2 rounded-lg transition-colors text-sm font-medium"
             >
-              <Key className="w-4 h-4" />
-              <span>Connect Pro Key</span>
+              <Library className="w-4 h-4" />
+              <span className="hidden sm:inline">Library</span>
             </button>
-          )}
+          </div>
         </div>
       </header>
 
@@ -507,6 +616,17 @@ export default function App() {
 
                   {hasResults && (
                     <button
+                      onClick={handleSaveToLibrary}
+                      disabled={processing || isSaving}
+                      className="flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                      <span>Save to Library</span>
+                    </button>
+                  )}
+
+                  {hasResults && (
+                    <button
                       onClick={handleGenerateAllImages}
                       disabled={processing}
                       className="flex items-center justify-center space-x-2 bg-purple-600 hover:bg-purple-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -514,37 +634,6 @@ export default function App() {
                       <Wand2 className="w-4 h-4" />
                       <span>Generate All Images</span>
                     </button>
-                  )}
-
-                  {hasResults && (
-                    <>
-                      <button
-                        onClick={handlePrint}
-                        disabled={processing}
-                        className="flex items-center justify-center space-x-2 bg-stone-600 hover:bg-stone-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Best for preserving exact A4 layout"
-                      >
-                        <Printer className="w-4 h-4" />
-                        <span>Print</span>
-                      </button>
-                      <button
-                        onClick={handleDownloadPdf}
-                        disabled={isDownloading || processing}
-                        className="flex items-center justify-center space-x-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {isDownloading ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Generating PDF...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Download className="w-4 h-4" />
-                            <span>Download PDF</span>
-                          </>
-                        )}
-                      </button>
-                    </>
                   )}
                 </div>
               </div>
@@ -566,7 +655,7 @@ export default function App() {
               return (
                 <div
                   key={index}
-                  className="bg-white shadow-xl print:shadow-none overflow-hidden relative"
+                  className="bg-white shadow-xl print:shadow-none overflow-hidden relative pdf-page-container"
                   style={{ 
                     width: '210mm', 
                     minHeight: '297mm', 
@@ -593,6 +682,70 @@ export default function App() {
             })}
         </div>
       </main>
+
+      {/* Library Modal */}
+      {isLibraryOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+            <div className="p-6 border-b border-stone-200 flex items-center justify-between bg-stone-50">
+              <div className="flex items-center space-x-3">
+                <Library className="w-6 h-6 text-stone-700" />
+                <h2 className="text-xl font-semibold text-stone-900">Document Library</h2>
+              </div>
+              <button onClick={() => setIsLibraryOpen(false)} className="p-2 hover:bg-stone-200 rounded-full transition-colors">
+                <X className="w-5 h-5 text-stone-500" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto flex-1 bg-stone-50/50">
+              {savedDocs.length === 0 ? (
+                <div className="text-center py-12">
+                  <FolderOpen className="w-12 h-12 text-stone-300 mx-auto mb-4" />
+                  <p className="text-stone-500 font-medium">No saved documents yet.</p>
+                  <p className="text-stone-400 text-sm mt-1">Extract a document and click "Save to Library" to see it here.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {savedDocs.map(doc => (
+                    <div key={doc.id} className="bg-white border border-stone-200 rounded-xl p-4 flex items-center justify-between hover:border-emerald-300 transition-colors shadow-sm">
+                      <div className="min-w-0 flex-1 pr-4">
+                        <h3 className="font-medium text-stone-900 truncate">{doc.name}</h3>
+                        <div className="flex items-center text-xs text-stone-500 mt-1 space-x-3">
+                          <span>{new Date(doc.createdAt).toLocaleString()}</span>
+                          <span>•</span>
+                          <span>{doc.pageCount} extracted page(s)</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2 shrink-0">
+                        <button
+                          onClick={() => handleLibraryDownloadPdf(doc.id)}
+                          className="px-4 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-sm font-medium transition-colors flex items-center space-x-1"
+                          title="Download PDF"
+                        >
+                          <Download className="w-4 h-4" />
+                          <span className="hidden sm:inline">PDF</span>
+                        </button>
+                        <button
+                          onClick={() => handleLoadDocument(doc.id)}
+                          className="px-4 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-sm font-medium transition-colors"
+                        >
+                          Load
+                        </button>
+                        <button
+                          onClick={() => handleDeleteDocument(doc.id)}
+                          className="p-2 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
