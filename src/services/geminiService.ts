@@ -53,7 +53,7 @@ The user has selected a specific "Theme" for this document based on a perfect pr
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
+        model: 'gemini-3.1-pro-preview',
         contents: { parts: [imagePart, textPart] },
       });
       return response.text || '';
@@ -78,7 +78,7 @@ export async function generateImageForPlaceholder(description: string): Promise<
   
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image',
+      model: 'gemini-3.1-flash-image-preview',
       contents: {
         parts: [
           { text: `Generate a high-quality, clean cartoon drawing or line art illustration based on this description: ${description}. The style should be a professional cartoon drawing, suitable for an educational or story book.` },

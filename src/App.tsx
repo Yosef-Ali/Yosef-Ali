@@ -23,6 +23,7 @@ export default function App() {
   const [progress, setProgress] = useState('');
   const [autoSaveTriggered, setAutoSaveTriggered] = useState(false);
   const [isAiStudioAvailable, setIsAiStudioAvailable] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(true); // Default true for local dev without aistudio
   const [isDownloading, setIsDownloading] = useState(false);
   
   // Library State
@@ -41,6 +42,11 @@ export default function App() {
     // Check if AI Studio API key selection is available
     if (typeof window !== 'undefined' && window.aistudio) {
       setIsAiStudioAvailable(true);
+      window.aistudio.hasSelectedApiKey().then(hasKey => {
+        setHasApiKey(hasKey);
+      }).catch(err => {
+        console.error("Failed to check API key status:", err);
+      });
     }
     loadLibrary();
   }, []);
@@ -403,12 +409,38 @@ export default function App() {
       try {
         await window.aistudio.openSelectKey();
         // We assume success and the environment variable will be updated
-        alert("API Key connected successfully! You can now resume processing.");
+        setHasApiKey(true);
       } catch (err) {
         console.error("Failed to connect key:", err);
+        setHasApiKey(false);
       }
     }
   };
+
+  if (!hasApiKey) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex flex-col items-center justify-center p-4">
+        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center">
+          <Key className="w-12 h-12 text-indigo-600 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold text-stone-900 mb-2">API Key Required</h1>
+          <p className="text-stone-600 mb-6">
+            To use the latest high-quality image generation model (Gemini 3.1 Flash Image Preview), you must connect your own Google Cloud API key with billing enabled.
+            <br /><br />
+            <a href="https://ai.google.dev/gemini-api/docs/billing" target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
+              Learn more about billing
+            </a>
+          </p>
+          <button
+            onClick={handleConnectKey}
+            className="w-full flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-sm"
+          >
+            <Key className="w-5 h-5" />
+            <span>Select API Key</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const handleSaveToLibrary = async () => {
     if (!file && images.length === 0) return;
@@ -481,15 +513,6 @@ export default function App() {
             <h1 className="text-xl font-semibold tracking-tight">Amharic PDF OCR</h1>
           </div>
           <div className="flex items-center space-x-3">
-            {isAiStudioAvailable && (
-              <button
-                onClick={handleConnectKey}
-                className="flex items-center space-x-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-4 py-2 rounded-lg transition-colors border border-indigo-200 text-sm font-medium"
-              >
-                <Key className="w-4 h-4" />
-                <span className="hidden sm:inline">Connect Pro Key</span>
-              </button>
-            )}
             <button
               onClick={() => setIsLibraryOpen(true)}
               className="flex items-center space-x-2 bg-stone-100 hover:bg-stone-200 text-stone-700 px-4 py-2 rounded-lg transition-colors text-sm font-medium"
