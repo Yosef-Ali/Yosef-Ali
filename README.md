@@ -19,9 +19,7 @@ I build with agentic workflows daily — Claude Code, MCP servers, spec-driven d
 ### Featured Projects
 
 - **Hospital Permit System** (private repo, live at [sch-addis.org](https://sch-addis.org)) — production Next.js 15 + PostgreSQL + Docker system I built and operate for Soddo Christian Hospital
-- **[Stride](https://github.com/Yosef-Ali/stride)** — Step-tracking mobile app with React Native + Expo, background sensors, real-time leaderboards
-- **[ERPNext AI Agent](https://github.com/Yosef-Ali/ERPNext-AI-Agent-Project)** — Multi-agent AI system for ERPNext with semantic search and auto-generated DocTypes
+- **[BuildSupply Pro](https://github.com/Yosef-Ali/import_wholesale)** — Full ERPNext-integrated wholesale management platform: Ethiopian customs landed-cost engine, tiered pricing, and a Gemini tool-calling assistant over live ERP data
 - **[Amharic OCR Extractor](https://github.com/Yosef-Ali/amharic-ocr-extractor)** ([live](https://amharic-ocr-extractor.vercel.app)) — Multilingual document AI pipeline powered by Gemini Vision API
-- **[Ethio Suno](https://github.com/Yosef-Ali/ethio-suno)** — AI music generator using Ethiopian Qenet scales and traditional instruments
 - **[Sabeh Importers](https://github.com/Yosef-Ali/sabeh-importers)** ([live](https://sabeh-importers.vercel.app)) — E-commerce platform for an import business built with Next.js and Tailwind
-- **[KignitAi](https://github.com/Yosef-Ali/KignitAi)** — AI-powered Ethiopian music discovery and generation
+- **[ERPNext AI Agent](https://github.com/Yosef-Ali/ERPNext-AI-Agent-Project)** — Multi-agent AI system for ERPNext with semantic search and auto-generated DocTypes
